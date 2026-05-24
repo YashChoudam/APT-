@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-Time Orders Dashboard</title>
+  
+  <meta name="description" content="A premium real-time orders management dashboard showing instant MongoDB Change Streams updates via Socket.IO.">
+  <meta name="keywords" content="Real-time, Dashboard, Socket.IO, MongoDB, Change Streams, Express">
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="glow-bg glow-1"></div>
+  <div class="glow-bg glow-2"></div>
+
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="spinner-container">
+      <div class="loading-spinner"></div>
+      <p id="loadingMessage">Processing request...</p>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <header class="app-header">
+      <div class="header-branding">
+        <span class="pulse-icon">⚡</span>
+        <div>
+          <h1>Real-Time Orders Dashboard</h1>
+          <p class="subtitle">Event-driven database synchronisation</p>
+        </div>
+      </div>
+      
+      <div class="header-widgets">
+        <div id="statusIndicator" class="status-card connecting">
+          <span class="status-dot"></span>
+          <div class="status-info">
+            <span class="status-label">SOCKET STATUS</span>
+            <span id="statusText" class="status-value">Connecting...</span>
+          </div>
+        </div>
+        
+        <div class="status-card clients">
+          <span class="widget-icon">👥</span>
+          <div class="status-info">
+            <span class="status-label">CONNECTED CLIENTS</span>
+            <span id="clientCountText" class="status-value">0</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="dashboard-grid">
+      
+      <section class="left-panel">
+        
+        <div class="dashboard-card form-card">
+          <div class="card-header">
+            <h2 id="formTitle">Create New Order</h2>
+            <p id="formSubtitle">Add a new order record into the database</p>
+          </div>
+          
+          <form id="orderForm" novalidate>
+            <input type="hidden" id="orderId" name="orderId">
+            
+            <div class="form-group">
+              <label for="customerName">Customer Name</label>
+              <div class="input-wrapper">
+                <span class="input-icon">👤</span>
+                <input 
+                  type="text" 
+                  id="customerName" 
+                  name="customerName" 
+                  placeholder="e.g. John Doe"
+                  required
+                >
+              </div>
+              <span class="error-msg" id="customerNameError"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="productName">Product Name</label>
+              <div class="input-wrapper">
+                <span class="input-icon">📦</span>
+                <input 
+                  type="text" 
+                  id="productName" 
+                  name="productName" 
+                  placeholder="e.g. MacBook Pro M3"
+                  required
+                >
+              </div>
+              <span class="error-msg" id="productNameError"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="status">Order Status</label>
+              <div class="input-wrapper">
+                <span class="input-icon">⚙️</span>
+                <select id="status" name="status">
+                  <option value="pending" selected>Pending</option>
+                  <option value="shipped">Shipped</option>
+                  <option value="delivered">Delivered</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="submitBtn" class="btn btn-primary">
+                <span id="submitBtnText">Create Order</span>
+                <span class="btn-spinner hidden" id="submitBtnSpinner"></span>
+              </button>
+              <button type="button" id="cancelEditBtn" class="btn btn-secondary hidden">
+                Cancel Edit
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="dashboard-card metrics-card">
+          <div class="card-header">
+            <h2>Order Statistics</h2>
+            <p>Real-time analytics summary</p>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span class="metric-num text-pending" id="countPending">0</span>
+              <span class="metric-label">Pending</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-num text-shipped" id="countShipped">0</span>
+              <span class="metric-label">Shipped</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-num text-delivered" id="countDelivered">0</span>
+              <span class="metric-label">Delivered</span>
+            </div>
+            <div class="metric-item total-item">
+              <span class="metric-num" id="countTotal">0</span>
+              <span class="metric-label">Total Orders</span>
+            </div>
+          </div>
+        </div>
+        
+      </section>
+
+      <section class="right-panel">
+        <div class="dashboard-card table-card">
+          <div class="card-header table-header-flex">
+            <div>
+              <h2>Orders Records</h2>
+              <p>Monitored database rows updated in real-time</p>
+            </div>
+            <div class="filter-controls">
+              <input type="text" id="searchInput" placeholder="Search orders..." class="search-input">
+              <select id="statusFilter" class="filter-select">
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending Only</option>
+                <option value="shipped">Shipped Only</option>
+                <option value="delivered">Delivered Only</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table id="ordersTable">
+              <thead>
+                <tr>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Product</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Updated Time</th>
+                  <th scope="col" style="text-align: right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody">
+                <tr>
+                  <td colspan="5" class="empty-state">
+                    <div class="empty-state-loader">
+                      <div class="loading-spinner"></div>
+                      <p>Loading database records...</p>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          
+          <div class="table-footer">
+            <span id="displayingCountText">Showing 0 of 0 orders</span>
+            <span class="pulse-indicator">⬤ Watching changes</span>
+          </div>
+        </div>
+      </section>
+      
+    </main>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script>
+    if (typeof io === 'undefined') {
+      document.write('<script src="/socket.io/socket.io.js"><\/script>');
+    }
+  </script>
+  <script src="script.js"></script>
+</body>
+</html>
